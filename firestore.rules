@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // All Firestore access goes through the Node.js backend (firebase-admin).
+    // Direct client-side access is completely disabled.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
