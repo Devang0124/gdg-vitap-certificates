@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import 'dotenv/config';
 
 export const SERVER_CONFIG = {
@@ -31,10 +33,22 @@ export function validateServerEnv() {
     !SERVER_CONFIG.firebaseServiceAccountJson
   ) {
     missing.push('FIREBASE_SERVICE_ACCOUNT_PATH or FIREBASE_SERVICE_ACCOUNT_JSON');
+  } else if (
+    SERVER_CONFIG.firebaseServiceAccountPath &&
+    !SERVER_CONFIG.firebaseServiceAccountJson
+  ) {
+    const resolved = path.resolve(SERVER_CONFIG.firebaseServiceAccountPath);
+    if (!fs.existsSync(resolved)) {
+      missing.push(`Service account file not found at ${resolved}`);
+    }
   }
+  if (SERVER_CONFIG.adminEmails.length === 0) {
+    missing.push('ADMIN_EMAILS');
+  }
+
   if (missing.length > 0) {
     console.warn(
-      `[config] Missing required environment variables: ${missing.join(', ')}`
+      `[config] Configuration issues detected:\n  - ${missing.join('\n  - ')}`
     );
   }
 }

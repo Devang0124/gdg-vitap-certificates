@@ -41,11 +41,13 @@ app.use('/api/auth', authRoutes);
 app.use('/api', certificateRoutes);
 app.use('/api/admin', adminRoutes);
 
-if (fs.existsSync(distDir)) {
+if (fs.existsSync(path.join(distDir, 'index.html'))) {
   app.use(express.static(distDir));
   app.get('*', (_req, res) => {
     res.sendFile(path.join(distDir, 'index.html'));
   });
+} else {
+  console.warn('[server] dist/index.html not found. Run "npm run build" first.');
 }
 
 app.listen(SERVER_CONFIG.port, () => {

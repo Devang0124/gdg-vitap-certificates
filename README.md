@@ -4,52 +4,67 @@ Full-stack certificate download & verification platform for **Hands On Design Wo
 
 ## Security Architecture
 - **No exposed Firebase keys in the browser:** The React frontend communicates only with the Express backend (`/api/*`).
-- **`HttpOnly` Cookie Sessions:** Google OAuth 2.0 runs server-side and sets an HMAC-SHA256 signed `HttpOnly`, `SameSite=Lax` cookie (`gdg_session`).
+- **`HttpOnly` Cookie Sessions:** Google OAuth 2.0 runs server-side and sets an HMAC-SHA256 signed `HttpOnly`, `SameSite=Lax` cookie (`gdg_session`, with `Secure` enabled automatically over HTTPS).
 - **Server-side Firestore (`firebase-admin`):** Attendee records and admin emails never ship in the client JS bundle, and direct browser Firestore access is disabled in `firestore.rules`.
 
 ---
 
-## Setup Instructions
+## Deploying from GitHub onto a Personal Server
 
-### 1. Get Google OAuth Credentials
-1. Open [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials) for your Firebase project (`gdg-certificates-ac964`).
-2. Under **OAuth 2.0 Client IDs**, open **Web client (auto created by Google Service)** (or create a new Web application OAuth client).
-3. Under **Authorized redirect URIs**, add:
-   - Local testing: `http://localhost:3000/api/auth/google/callback`
-   - Production server: `https://your-domain.com/api/auth/google/callback`
-4. Copy the **Client ID** and **Client Secret**.
-
-### 2. Get Firebase Service Account Key
-1. Open Firebase Console → **Project Settings** → **Service accounts**.
-2. Click **Generate new private key** and save the file as `serviceAccountKey.json` in the project root (it is listed in `.gitignore` and will NOT be committed to GitHub).
-
-### 3. Configure `.env`
-Copy `.env.example` to `.env`:
+### Step 1: Clone the repository
 ```bash
-cp .env.example .env
-```
-Fill in `SESSION_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ADMIN_EMAILS`, and `APP_BASE_URL`.
-
-Generate a strong `SESSION_SECRET`:
-```bash
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+git clone https://github.com/Devang0124/gdg-vitap-certificates.git
+cd gdg-vitap-certificates
 ```
 
-### 4. Build & Run
+### Step 2: Add credentials (provided privately by the project owner — never commit to GitHub)
+1. **Service account file:** Save the Firebase private key JSON as `serviceAccountKey.json` in the project root.
+   - *(Owner gets this from Firebase Console → Project Settings → Service accounts → Generate new private key.)*
+2. **Environment file:**
+   ```bash
+   cp .env.example .env
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
+   Edit `.env` and set:
+   - `APP_BASE_URL=https://YOUR-DOMAIN.com` (no trailing slash)
+   - `SESSION_SECRET=<64-char hex generated above>`
+   - `GOOGLE_CLIENT_ID=<from Google Cloud Credentials Web Client>`
+   - `GOOGLE_CLIENT_SECRET=<from Google Cloud Credentials Web Client>`
+   - `ADMIN_EMAILS=devang.gupta02@gmail.com`
+
+3. **Google OAuth Redirect URI:**
+   In Google Cloud Console → **Credentials** → **OAuth 2.0 Client IDs**, make sure **Authorized redirect URIs** includes:
+   ```
+   https://YOUR-DOMAIN.com/api/auth/google/callback
+   ```
+
+### Step 3: Build & Start
+
+#### Option A: Node.js + PM2 (Recommended for VPS)
 ```bash
-npm install
+npm ci
 npm run build
-npm start
+npm install -g pm2
+pm2 start server/index.js --name gdg-certs
+pm2 save
 ```
-Open `http://localhost:3000` (and `http://localhost:3000/admin` to upload your attendee CSV).
+Then point **Caddy** or **Nginx + Certbot** to `http://127.0.0.1:3000`.
+Example Caddyfile (`/etc/caddy/Caddyfile`):
+```caddy
+YOUR-DOMAIN.com {
+    reverse_proxy 127.0.0.1:3000
+}
+```
+
+#### Option B: Docker
+```bash
+docker build -t gdg-certs .
+docker run -d --name gdg-certs -p 3000:3000 --env-file .env -v $(pwd)/serviceAccountKey.json:/app/serviceAccountKey.json --restart unless-stopped gdg-certs
+```
 
 ---
 
-## Deploying to Your Personal Server
-1. Push this repo to GitHub (verify `git status` does NOT show `.env` or `serviceAccountKey.json`).
-2. On your personal server:
-   - Clone the repo, create `.env` (with `APP_BASE_URL=https://your-domain.com`), and place `serviceAccountKey.json`.
-   - Run `npm ci && npm run build`.
-   - Start with PM2 (`pm2 start server/index.js --name gdg-certs`) or Docker (`docker build -t gdg-certs . && docker run -d -p 3000:3000 --env-file .env -v $(pwd)/serviceAccountKey.json:/app/serviceAccountKey.json gdg-certs`).
-   - Put Nginx or Caddy in front with HTTPS so cookies automatically get the `Secure` flag.
-3. *(Recommended)* Lock direct Firestore client access by running `firebase deploy --only firestore:rules`.
+## Organizer Usage
+1. Open `https://YOUR-DOMAIN.com/admin` and sign in with `devang.gupta02@gmail.com`.
+2. Upload your workshop `.csv` file (`Name` and `Email` columns — see `sample-attendees.csv`).
+3. Share `https://YOUR-DOMAIN.com` with workshop attendees.
